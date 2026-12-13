@@ -1,0 +1,636 @@
+<Window x:Class="LlamaLauncher.Views.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="LlamaLauncher — llama.cpp 启动管理器"
+        Width="1180"
+        Height="751"
+        MinWidth="1080"
+        MinHeight="751"
+        WindowStartupLocation="CenterScreen">
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVis" />
+    </Window.Resources>
+
+    <Grid Margin="14,8,14,8">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- 顶部标题、预设与运行状态栏 -->
+        <Border Grid.Row="0" Style="{StaticResource CardBorderStyle}" Padding="12,7" Margin="0,0,0,8">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <!-- 左侧预设选择与管理 -->
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="预设"
+                               FontWeight="SemiBold"
+                               VerticalAlignment="Center"
+                               Margin="0,0,8,0" />
+                    <ComboBox Width="232"
+                              ItemsSource="{Binding Presets}"
+                              SelectedItem="{Binding SelectedPreset, Mode=TwoWay}"
+                              DisplayMemberPath="DisplayName"
+                              VerticalAlignment="Center"
+                              Margin="0,0,8,0" />
+                    <Button Content="保存"
+                            Command="{Binding SavePresetCommand}"
+                            Padding="10,5"
+                            Margin="0,0,6,0" />
+                    <Button Content="另存为"
+                            Command="{Binding SavePresetAsCommand}"
+                            Padding="10,5"
+                            Margin="0,0,6,0" />
+                    <Button Content="新建"
+                            Command="{Binding NewPresetCommand}"
+                            Padding="10,5"
+                            Margin="0,0,6,0" />
+                    <Button Content="查看文件"
+                            Command="{Binding OpenPresetsFileCommand}"
+                            ToolTip="打开当前预设文件 (config\presets.json)"
+                            Padding="10,5"
+                            Margin="0,0,6,0" />
+                    <Button Content="删除"
+                            Command="{Binding DeletePresetCommand}"
+                            Padding="10,5" />
+                </StackPanel>
+
+                <!-- 右侧状态徽章、时长、内存、速度、托盘选项 -->
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Border Background="{Binding StatusBadgeBackground}"
+                            CornerRadius="12"
+                            Padding="11,4"
+                            Margin="0,0,10,0"
+                            VerticalAlignment="Center">
+                        <TextBlock Text="{Binding StatusText}"
+                                   Foreground="White"
+                                   FontWeight="SemiBold"
+                                   FontSize="12" />
+                    </Border>
+
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0">
+                        <TextBlock Text="时长: " Opacity="0.7" FontSize="12" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding UptimeText}" FontWeight="SemiBold" FontSize="12" VerticalAlignment="Center" />
+
+                        <TextBlock Text="|" Opacity="0.22" FontSize="12" VerticalAlignment="Center" Margin="8,0" />
+
+                        <TextBlock Text="内存: " Opacity="0.7" FontSize="12" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding MemoryText}" FontWeight="SemiBold" FontSize="12" VerticalAlignment="Center" />
+
+                        <TextBlock Text="|" Opacity="0.22" FontSize="12" VerticalAlignment="Center" Margin="8,0" />
+
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" ToolTip="{Binding SpeedToolTip}">
+                            <TextBlock Text="速度: " Opacity="0.7" FontSize="12" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding SpeedText}" FontWeight="SemiBold" FontSize="12" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </StackPanel>
+
+                    <CheckBox Content="关闭最小化到托盘"
+                              IsChecked="{Binding MinimizeToTrayOnClose, Mode=TwoWay}"
+                              MinWidth="0"
+                              MinHeight="0"
+                              Padding="6,0,0,0"
+                              VerticalAlignment="Center"
+                              VerticalContentAlignment="Center"
+                              FontSize="12" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- 中间主内容区：统一 2x2 栅格对齐（上行：路径 ↔ 局域网扫码；下行：参数卡片 ↔ 实时日志） -->
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="490" />
+                <ColumnDefinition Width="12" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="8" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <!-- 左上：程序与模型路径卡片（与右上局域网卡片同行齐平） -->
+            <Border Grid.Row="0" Grid.Column="0"
+                    Style="{StaticResource CardBorderStyle}"
+                    Padding="12,10"
+                    Margin="0"
+                    IsEnabled="{Binding CanEditServerConfig}">
+                <StackPanel>
+                    <DockPanel Margin="0,0,0,6">
+                        <TextBlock Text="程序与模型路径" Style="{StaticResource SectionTitleStyle}" Margin="0" DockPanel.Dock="Left" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding ModelScanSummary}"
+                                   FontSize="12"
+                                   Opacity="0.65"
+                                   DockPanel.Dock="Right"
+                                   HorizontalAlignment="Right"
+                                   VerticalAlignment="Center"
+                                   ToolTip="{Binding ModelsDirectoryToolTip}"
+                                   TextTrimming="CharacterEllipsis" />
+                    </DockPanel>
+
+                    <Grid Margin="0,0,0,5">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="78" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="服务程序" Opacity="0.78" FontSize="12" VerticalAlignment="Center" ToolTip="llama-server.exe 路径" />
+                        <TextBox Grid.Column="1"
+                                 Text="{Binding LlamaServerPath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                 Margin="0,0,6,0" />
+                        <Button Grid.Column="2" Content="浏览..." Command="{Binding BrowseLlamaServerCommand}" Padding="10,3" />
+                    </Grid>
+
+                    <Grid Margin="0,0,0,5">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="78" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="主模型 (-m)" Opacity="0.78" FontSize="12" VerticalAlignment="Center" ToolTip="按厂家分组，自动过滤分片非首片" />
+                        <ComboBox Grid.Column="1"
+                                  ItemsSource="{Binding MainModels}"
+                                  SelectedItem="{Binding SelectedMainModel, Mode=TwoWay}"
+                                  DisplayMemberPath="DisplayLabel"
+                                  ToolTip="{Binding ModelPath}"
+                                  Margin="0,0,6,0" />
+                        <Button Grid.Column="2" Content="浏览..." Command="{Binding BrowseMainModelCommand}" Padding="10,3" />
+                    </Grid>
+
+                    <Grid Margin="0,0,0,6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="78" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <CheckBox Grid.Column="0"
+                                  Content="视觉识图"
+                                  IsChecked="{Binding EnableVision, Mode=TwoWay}"
+                                  MinWidth="0"
+                                  MinHeight="0"
+                                  Padding="5,0,0,0"
+                                  FontSize="12"
+                                  VerticalAlignment="Center"
+                                  VerticalContentAlignment="Center"
+                                  ToolTip="启用视觉识图（自动联动同目录 mmproj；取消勾选时附加 --no-mmproj）" />
+                        <ComboBox Grid.Column="1"
+                                  IsEnabled="{Binding EnableVision}"
+                                  ItemsSource="{Binding MmprojModels}"
+                                  SelectedItem="{Binding SelectedMmprojModel, Mode=TwoWay}"
+                                  DisplayMemberPath="DisplayLabel"
+                                  ToolTip="{Binding MmprojPath}"
+                                  Margin="0,0,6,0" />
+                        <Button Grid.Column="2"
+                                IsEnabled="{Binding EnableVision}"
+                                Content="浏览..."
+                                Command="{Binding BrowseMmprojCommand}"
+                                Padding="10,3" />
+                    </Grid>
+
+                    <StackPanel Orientation="Horizontal">
+                        <Button Content="打开模型目录"
+                                Command="{Binding OpenModelsFolderCommand}"
+                                ToolTip="{Binding ModelsDirectoryToolTip}"
+                                Padding="12,4"
+                                Margin="0,0,8,0" />
+                        <Button Content="设置模型目录"
+                                Command="{Binding SelectModelsFolderCommand}"
+                                ToolTip="自定义递归扫描的 GGUF 模型根目录（支持将单文件 exe 放在任意位置使用）"
+                                Padding="12,4"
+                                Margin="0,0,8,0" />
+                        <Button Content="刷新模型"
+                                Command="{Binding RefreshModelsCommand}"
+                                Padding="12,4" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- 右上：Web UI 与手机局域网访问卡片（与左上路径卡片同行齐平） -->
+            <Border Grid.Row="0" Grid.Column="2"
+                    Style="{StaticResource CardBorderStyle}"
+                    Padding="12,10"
+                    Margin="0">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0">
+                        <DockPanel Margin="0,0,0,6">
+                            <TextBlock Text="Web UI 与手机局域网访问" Style="{StaticResource SectionTitleStyle}" Margin="0" DockPanel.Dock="Left" VerticalAlignment="Center" />
+                            <Button Content="刷新网卡"
+                                    Command="{Binding RefreshNetworkCommand}"
+                                    DockPanel.Dock="Right"
+                                    HorizontalAlignment="Right"
+                                    Padding="8,2"
+                                    FontSize="12" />
+                        </DockPanel>
+
+                        <Grid Margin="0,0,0,5">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="52" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="网卡" Opacity="0.78" FontSize="12" VerticalAlignment="Center" />
+                            <ComboBox Grid.Column="1"
+                                      IsEnabled="{Binding CanSelectLanAdapter}"
+                                      ItemsSource="{Binding LanAdapters}"
+                                      SelectedItem="{Binding SelectedLanAdapter, Mode=TwoWay}"
+                                      DisplayMemberPath="DisplayLabel"
+                                      ToolTip="仅当监听地址为 0.0.0.0 时可自由切换扫码网卡；指定单一监听地址时自动锁定为该网卡" />
+                        </Grid>
+
+                        <Grid Margin="0,0,0,5">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="52" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="局域网" Opacity="0.78" FontSize="12" VerticalAlignment="Center" />
+                            <TextBox Grid.Column="1"
+                                     Text="{Binding LanUrl, Mode=OneWay}"
+                                     IsReadOnly="True"
+                                     Margin="0,0,6,0" />
+                            <Button Grid.Column="2" Content="复制" Command="{Binding CopyLanUrlCommand}" Padding="10,3" />
+                        </Grid>
+
+                        <Grid Margin="0,0,0,6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="52" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="API" Opacity="0.78" FontSize="12" VerticalAlignment="Center" ToolTip="OpenAI 兼容 API 地址" />
+                            <TextBox Grid.Column="1"
+                                     Text="{Binding LanApiUrl, Mode=OneWay}"
+                                     IsReadOnly="True"
+                                     Margin="0,0,6,0" />
+                            <Button Grid.Column="2" Content="复制" Command="{Binding CopyLanApiUrlCommand}" Padding="10,3" />
+                        </Grid>
+
+                        <StackPanel Orientation="Horizontal">
+                            <Button Content="打开本机 Web UI"
+                                    Command="{Binding OpenWebUiCommand}"
+                                    Padding="14,4"
+                                    FontWeight="SemiBold"
+                                    Margin="0,0,8,0" />
+                            <Button Content="放行端口防火墙"
+                                    Command="{Binding AllowFirewallPortCommand}"
+                                    Padding="12,4" />
+                        </StackPanel>
+                    </StackPanel>
+
+                    <!-- 右侧二维码预览（上下撑满，与左侧标题顶边及底部按钮底边完全对齐） -->
+                    <Border Grid.Column="2"
+                            Width="154"
+                            CornerRadius="8"
+                            BorderThickness="1"
+                            BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                            Background="White"
+                            Padding="8,8,8,6"
+                            VerticalAlignment="Stretch">
+                        <Grid>
+                            <StackPanel Visibility="{Binding IsLanAccessEnabled, Converter={StaticResource BoolToVis}}"
+                                        HorizontalAlignment="Center"
+                                        VerticalAlignment="Center">
+                                <Image Source="{Binding QrCodeImage}"
+                                       Width="132"
+                                       Height="132"
+                                       Stretch="Uniform"
+                                       RenderOptions.BitmapScalingMode="NearestNeighbor" />
+                                <TextBlock Text="手机同 Wi-Fi 扫码直连"
+                                           Foreground="#333333"
+                                           FontSize="11"
+                                           HorizontalAlignment="Center"
+                                           Margin="0,5,0,0" />
+                            </StackPanel>
+
+                            <TextBlock Text="仅本机模式 (127.0.0.1)&#x0a;&#x0a;监听地址设为 0.0.0.0 可启用扫码"
+                                       Foreground="#666666"
+                                       FontSize="11"
+                                       TextWrapping="Wrap"
+                                       TextAlignment="Center"
+                                       VerticalAlignment="Center"
+                                       Margin="4">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsLanAccessEnabled}" Value="False">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </Grid>
+                    </Border>
+                </Grid>
+            </Border>
+
+            <!-- 左下：网络与硬件性能 + 对话与采样参数（所有卡片统一顶边距 10px，底边与右下日志齐平） -->
+            <Grid Grid.Row="2" Grid.Column="0" IsEnabled="{Binding CanEditServerConfig}">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="8" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <!-- 网络与硬件性能卡片 -->
+                <Border Grid.Row="0" Style="{StaticResource CardBorderStyle}" Padding="12,10" Margin="0">
+                    <StackPanel>
+                        <TextBlock Text="网络与硬件性能" Style="{StaticResource SectionTitleStyle}" Margin="0,0,0,6" />
+
+                        <Grid Margin="0,0,0,6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="1.15*" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="0.75*" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="1.2*" />
+                            </Grid.ColumnDefinitions>
+
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="监听地址 (--host)" Style="{StaticResource FieldLabelStyle}" Margin="0,0,0,2" />
+                                <ComboBox IsEditable="True"
+                                          ItemsSource="{Binding HostOptions}"
+                                          Text="{Binding Host, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="端口 (--port)" Style="{StaticResource FieldLabelStyle}" Margin="0,0,0,2" />
+                                <TextBox Text="{Binding Port, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="4">
+                                <TextBlock Text="API Key (--api-key)" Style="{StaticResource FieldLabelStyle}" Margin="0,0,0,2" />
+                                <TextBox Text="{Binding ApiKey, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                         ToolTip="留空不鉴权；填入后自动附加 --api-key" />
+                            </StackPanel>
+                        </Grid>
+
+                        <Grid Margin="0,0,0,6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="10" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="GPU / 核显层数 (-ngl)" Style="{StaticResource FieldLabelStyle}" Margin="0,0,0,2" />
+                                <ComboBox IsEditable="True"
+                                          ItemsSource="{Binding GpuLayerOptions}"
+                                          Text="{Binding GpuLayers, Mode=TwoWay}"
+                                          ToolTip="0=纯CPU（自动附带 --device none，最稳定）, 20=混合, 99=全卸载至Vulkan核显" />
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="上下文长度 (-c)" Style="{StaticResource FieldLabelStyle}" Margin="0,0,0,2" />
+                                <ComboBox IsEditable="True"
+                                          ItemsSource="{Binding ContextSizeOptions}"
+                                          Text="{Binding ContextSize, Mode=TwoWay}" />
+                            </StackPanel>
+                        </Grid>
+
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="10" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="10" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="生成线程 (-t)" Style="{StaticResource FieldLabelStyle}" Margin="0,0,0,2" />
+                                <TextBox Text="{Binding Threads, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="批处理线程 (-tb)" Style="{StaticResource FieldLabelStyle}" Margin="0,0,0,2" />
+                                <TextBox Text="{Binding BatchThreads, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="4">
+                                <TextBlock Text="并发槽位 (-np)" Style="{StaticResource FieldLabelStyle}" Margin="0,0,0,2" />
+                                <TextBox Text="{Binding ParallelSlots, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
+                            </StackPanel>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <!-- 对话与采样参数卡片 -->
+                <Border Grid.Row="2" Style="{StaticResource CardBorderStyle}" Padding="12,10" Margin="0">
+                    <StackPanel>
+                        <DockPanel Margin="0,0,0,6">
+                            <TextBlock Text="对话与采样参数" Style="{StaticResource SectionTitleStyle}" Margin="0" DockPanel.Dock="Left" VerticalAlignment="Center" />
+                            <CheckBox Content="启用 Jinja 模板 (--jinja)"
+                                      IsChecked="{Binding UseJinja, Mode=TwoWay}"
+                                      DockPanel.Dock="Right"
+                                      HorizontalAlignment="Right"
+                                      MinWidth="0"
+                                      MinHeight="0"
+                                      Padding="6,0,0,0"
+                                      FontSize="12"
+                                      VerticalAlignment="Center"
+                                      VerticalContentAlignment="Center" />
+                        </DockPanel>
+
+                        <Grid Margin="0,0,0,6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="1.25*" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="0.9*" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="0.95*" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="0.95*" />
+                            </Grid.ColumnDefinitions>
+
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="思考 (--reasoning)" Style="{StaticResource FieldLabelStyle}" Margin="0,0,0,2" />
+                                <ComboBox ItemsSource="{Binding ReasoningOptions}"
+                                          SelectedItem="{Binding Reasoning, Mode=TwoWay}" />
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="温度 (--temp)" Style="{StaticResource FieldLabelStyle}" Margin="0,0,0,2" />
+                                <TextBox Text="{Binding Temperature, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="4">
+                                <TextBlock Text="Top-P (--top-p)" Style="{StaticResource FieldLabelStyle}" Margin="0,0,0,2" />
+                                <TextBox Text="{Binding TopP, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="6">
+                                <TextBlock Text="Top-K (--top-k)" Style="{StaticResource FieldLabelStyle}" Margin="0,0,0,2" />
+                                <TextBox Text="{Binding TopK, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
+                            </StackPanel>
+                        </Grid>
+
+                        <TextBlock Text="额外参数（原样透传给 llama-server.exe）" Style="{StaticResource FieldLabelStyle}" Margin="0,0,0,2" />
+                        <TextBox Text="{Binding ExtraArgs, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                 ToolTip="可填任意 llama-server 命令行参数，支持带引号的值" />
+                        <TextBlock Text="常用示例：--flash-attn on  --cache-type-k q8_0  --image-max-tokens 1120"
+                                   FontSize="11"
+                                   Opacity="0.58"
+                                   Margin="2,4,0,0"
+                                   TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <!-- 右下：实时日志控制台（与左下参数区顶底完全齐平） -->
+            <Border Grid.Row="2" Grid.Column="2" Style="{StaticResource CardBorderStyle}" Padding="12,10" Margin="0">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <DockPanel Grid.Row="0" Margin="0,0,0,8">
+                        <TextBlock Text="实时日志控制台（最多保留 2000 行）"
+                                   Style="{StaticResource SectionTitleStyle}"
+                                   Margin="0"
+                                   DockPanel.Dock="Left"
+                                   VerticalAlignment="Center" />
+                        <StackPanel Orientation="Horizontal"
+                                    DockPanel.Dock="Right"
+                                    HorizontalAlignment="Right"
+                                    VerticalAlignment="Center">
+                            <CheckBox Content="自动滚动"
+                                      IsChecked="{Binding AutoScrollLogs, Mode=TwoWay}"
+                                      MinWidth="0"
+                                      MinHeight="0"
+                                      Padding="6,0,0,0"
+                                      VerticalAlignment="Center"
+                                      VerticalContentAlignment="Center"
+                                      Margin="0,0,12,0"
+                                      FontSize="12" />
+                            <Button Content="复制日志"
+                                    Command="{Binding CopyLogsCommand}"
+                                    VerticalAlignment="Center"
+                                    VerticalContentAlignment="Center"
+                                    Padding="10,4"
+                                    FontSize="12"
+                                    Margin="0,0,6,0" />
+                            <Button Content="清空"
+                                    Command="{Binding ClearLogsCommand}"
+                                    VerticalAlignment="Center"
+                                    VerticalContentAlignment="Center"
+                                    Padding="10,4"
+                                    FontSize="12" />
+                        </StackPanel>
+                    </DockPanel>
+
+                    <Border Grid.Row="1"
+                            Background="#14171D"
+                            BorderBrush="#2D333B"
+                            BorderThickness="1"
+                            CornerRadius="6"
+                            Padding="2">
+                        <TextBox x:Name="LogTextBox"
+                                 Text="{Binding LogText, Mode=OneWay}"
+                                 IsReadOnly="True"
+                                 AcceptsReturn="True"
+                                 TextWrapping="Wrap"
+                                 VerticalScrollBarVisibility="Auto"
+                                 HorizontalScrollBarVisibility="Disabled"
+                                 FontFamily="Cascadia Mono, Consolas, Courier New"
+                                 FontSize="12"
+                                 Background="Transparent"
+                                 Foreground="#E6EDF3"
+                                 CaretBrush="#E6EDF3"
+                                 SelectionBrush="#264F78"
+                                 BorderThickness="0"
+                                 Padding="8">
+                            <TextBox.Template>
+                                <ControlTemplate TargetType="TextBox">
+                                    <Border Background="Transparent" BorderThickness="0">
+                                        <ScrollViewer x:Name="PART_ContentHost"
+                                                      Focusable="False"
+                                                      HorizontalScrollBarVisibility="Hidden"
+                                                      VerticalScrollBarVisibility="Auto" />
+                                    </Border>
+                                </ControlTemplate>
+                            </TextBox.Template>
+                        </TextBox>
+                    </Border>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <!-- 底部命令预览与启停控制条 -->
+        <Border Grid.Row="2" Style="{StaticResource CardBorderStyle}" Padding="12,7" Margin="0,8,0,0">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <TextBox Grid.Column="0"
+                         Text="{Binding CommandPreview, Mode=OneWay}"
+                         IsReadOnly="True"
+                         FontFamily="Cascadia Mono, Consolas, Courier New"
+                         FontSize="11.5"
+                         VerticalContentAlignment="Center"
+                         ToolTip="{Binding CommandPreview}"
+                         Margin="0,0,8,0" />
+
+                <Button Grid.Column="1"
+                        Content="复制命令"
+                        Command="{Binding CopyCommandCommand}"
+                        Padding="12,7"
+                        Margin="0,0,14,0" />
+
+                <StackPanel Grid.Column="2" Orientation="Horizontal">
+                    <Button Content="启动服务"
+                            Command="{Binding StartServerCommand}"
+                            Padding="20,7"
+                            FontWeight="SemiBold"
+                            Background="#16A34A"
+                            Foreground="White"
+                            Margin="0,0,8,0" />
+                    <Button Content="停止"
+                            Command="{Binding StopServerCommand}"
+                            Padding="16,7"
+                            FontWeight="SemiBold"
+                            Background="#DC2626"
+                            Foreground="White"
+                            Margin="0,0,8,0" />
+                    <Button Content="重启"
+                            Command="{Binding RestartServerCommand}"
+                            Padding="14,7" />
+                </StackPanel>
+            </Grid>
+        </Border>
+        <!-- 底部悬浮轻提示（操作后自动显示并在 3.5 秒后自动消失） -->
+        <Border Grid.Row="1"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Bottom"
+                Margin="0,0,0,10"
+                Background="#E61E242B"
+                BorderBrush="#40FFFFFF"
+                BorderThickness="1"
+                CornerRadius="16"
+                Padding="16,7"
+                IsHitTestVisible="False"
+                Visibility="{Binding IsToastVisible, Converter={StaticResource BoolToVis}}">
+            <TextBlock Text="{Binding ToastMessage}"
+                       Foreground="White"
+                       FontSize="12.5"
+                       TextWrapping="NoWrap" />
+        </Border>
+    </Grid>
+</Window>

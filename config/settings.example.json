@@ -1,0 +1,8 @@
+{
+  "LlamaServerPath": "bin\\llama-server.exe",
+  "ModelsDirectory": "models",
+  "LastPresetId": "",
+  "MinimizeToTrayOnClose": true,
+  "AutoScrollLogs": true,
+  "PreferredLanIp": ""
+}
